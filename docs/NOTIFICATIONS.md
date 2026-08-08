@@ -20,6 +20,52 @@ Content-Type: application/json
 
 ## Endpoints
 
+### Push Notification Token Management
+
+HealthSphere supports FCM device token registration so the backend can send native push notifications when notifications are created.
+
+#### Register Device Token
+
+**Endpoint:** `POST /api/notification/register-token`
+
+**Body:**
+```json
+{
+  "token": "fcm-device-token-here",
+  "device_type": "android"
+}
+```
+
+**Use it when:**
+- the user logs in,
+- Firebase returns a new token,
+- or the app is reinstalled / refreshed.
+
+#### Remove Device Token
+
+**Endpoint:** `DELETE /api/notification/token`
+
+**Body:**
+```json
+{
+  "token": "fcm-device-token-here"
+}
+```
+
+**Use it when:**
+- the user logs out,
+- or the app no longer wants to receive pushes for that token.
+
+#### Push Payload Fields
+
+Backend push payloads include these helpful keys:
+
+- `notification_type`
+- `related_id`
+- `notification_id`
+
+Frontend apps should use them to navigate to the correct screen.
+
 ### 1. Get All Notifications
 
 Retrieve all notifications for the authenticated user with optional filters.
@@ -310,6 +356,13 @@ curl -X DELETE http://your-domain.com/api/notifications/15 \
 ---
 
 ## Real-time Notifications
+
+The backend now supports two delivery paths for the same notification record:
+
+- WebSocket delivery when the app is online
+- FCM push delivery when the app is backgrounded or killed
+
+If you only want to test push registration, use the token endpoints above and then trigger any existing notification flow.
 
 ### WebSocket Integration
 

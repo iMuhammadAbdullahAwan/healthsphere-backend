@@ -11,6 +11,7 @@ This documentation covers all available API endpoints organized by feature:
 - **[Authentication](AUTH.md)** - User registration, login, OTP, password reset
 - **[User Profile](PROFILE.md)** - Profile management, updates, image upload
 - **[Notifications](NOTIFICATIONS.md)** - Notification management and real-time updates
+- **[Push Notifications Frontend Guide](PUSH_NOTIFICATIONS.md)** - Device token registration and mobile push setup
 - **[Schedules](SCHEDULES.md)** - Complete schedule management system
 - **[Food & Nutrition](FOOD.md)** - AI analysis and food logging
 - **[Step Tracking](STEPS.md)** - Pedometer sessions and tracking goals
@@ -123,6 +124,8 @@ All API responses follow this structure:
 | GET | `/api/notifications/{id}` | Get single notification |
 | PATCH | `/api/notifications/{id}/read` | Mark as read |
 | PATCH | `/api/notifications/mark-all-read` | Mark all as read |
+| POST | `/api/notification/register-token` | Register device token for push notifications |
+| DELETE | `/api/notification/token` | Remove device token on logout |
 | DELETE | `/api/notifications/{id}` | Delete notification |
 
 ### Schedules (Protected)

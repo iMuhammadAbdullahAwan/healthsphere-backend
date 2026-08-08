@@ -57,6 +57,8 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes)
         $routes->patch('notifications/(:num)/read', 'NotificationController::markAsRead/$1');
         $routes->patch('notifications/mark-all-read', 'NotificationController::markAllAsRead');
         $routes->delete('notifications/(:num)', 'NotificationController::delete/$1');
+        $routes->post('notification/register-token', 'DeviceTokenController::registerToken');
+        $routes->delete('notification/token', 'DeviceTokenController::removeToken');
 
         // Schedule Routes (use ?filter=today|upcoming|history for date filtering)
         $routes->get('schedules', 'ScheduleController::index');

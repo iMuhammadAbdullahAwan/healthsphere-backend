@@ -469,6 +469,58 @@
       "name": "Notifications",
       "item": [
         {
+          "name": "Register Device Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-device-token-here\",\n  \"device_type\": \"android\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/notification/register-token",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notification", "register-token"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remove Device Token",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-device-token-here\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/notification/token",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notification", "token"]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Get All Notifications",
           "request": {
             "method": "GET",

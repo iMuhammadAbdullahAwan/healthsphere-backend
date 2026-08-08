@@ -5,18 +5,21 @@ namespace App\Libraries;
 use App\Models\NotificationModel;
 use App\Models\NotificationUserModel;
 use App\Libraries\InternalWebsocket;
+use App\Libraries\PushNotificationService;
 
 class NotificationService
 {
     protected $notificationModel;
     protected $notificationUserModel;
     protected $websocket;
+    protected $pushNotificationService;
 
     public function __construct()
     {
         $this->notificationModel = new NotificationModel();
         $this->notificationUserModel = new NotificationUserModel();
         $this->websocket = new InternalWebsocket();
+        $this->pushNotificationService = new PushNotificationService();
     }
 
     /**
@@ -64,6 +67,18 @@ class NotificationService
 
             if ($pivotInserted) {
                 $successCount++;
+
+                $this->pushNotificationService->sendToUsers(
+                    $userIds,
+                    $notificationData['push_title'] ?? 'HealthSphere',
+                    $notificationData['message'],
+                    [
+                        'notification_type' => (string) $notificationData['type'],
+                        'related_id' => (string) ($notificationData['related_id'] ?? ''),
+                        'notification_id' => (string) $notificationId,
+                    ]
+                );
+
 
                 // Send real-time notification
                 $notification = $this->notificationModel->find($notificationId);
