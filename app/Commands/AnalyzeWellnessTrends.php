@@ -72,22 +72,35 @@ class AnalyzeWellnessTrends extends BaseCommand
         $startDate = date('Y-m-d', strtotime('-7 days'));
         $endDate = date('Y-m-d');
 
-        // Analyze water intake
-        $waterData = $db->table('wellness_logs')
-            ->select('AVG(value) as avg_value, COUNT(*) as count')
-            ->where('user_id', $userId)
-            ->where('type', 'water_intake')
-            ->where('logged_at >=', $startDate)
+        // Analyze water intake from schedule_history
+        $waterHistory = $db->table('schedule_history h')
+            ->select('h.schedule_snapshot, DATE(h.scheduled_for) as date')
+            ->join('schedules s', 'h.schedule_id = s.id')
+            ->where('h.user_id', $userId)
+            ->where('s.schedule_type', 'water')
+            ->where('h.status', 'completed')
+            ->where('h.scheduled_for >=', $startDate . ' 00:00:00')
             ->get()
-            ->getRowArray();
+            ->getResultArray();
 
-        if ($waterData && $waterData['count'] > 0) {
-            $avgWater = (float) $waterData['avg_value'];
+        $totalWaterMl = 0;
+        $waterDays = [];
+        foreach ($waterHistory as $wh) {
+            $snap = is_string($wh['schedule_snapshot']) ? json_decode($wh['schedule_snapshot'], true) : $wh['schedule_snapshot'];
+            if (is_string($snap)) $snap = json_decode($snap, true);
+
+            $amount = $snap['water_details']['amount_ml'] ?? 0;
+            $totalWaterMl += (float)$amount;
+            $waterDays[$wh['date']] = true;
+        }
+        $avgWater = count($waterDays) > 0 ? round($totalWaterMl / count($waterDays), 2) : 0;
+
+        if (count($waterDays) > 0) {
             if ($avgWater < 2000) {
                 $insights[] = [
                     'type'       => 'hydration',
                     'severity'   => 'warning',
-                    'message'    => "Your average daily water intake is {$avgWater}ml. Aim for at least 2000ml.",
+                    'message'    => "Your average daily water intake is {$avgWater}ml over active days this week. Aim for at least 2000ml.",
                     'suggestion' => 'Set hourly reminders to drink water throughout the day.'
                 ];
             } elseif ($avgWater >= 2500) {
@@ -100,68 +113,47 @@ class AnalyzeWellnessTrends extends BaseCommand
             }
         }
 
-        // Analyze exercise sessions
-        $exerciseData = $db->table('exercise_sessions')
-            ->select('COUNT(*) as count, AVG(duration_seconds) as avg_duration, AVG(posture_score) as avg_score')
+        // Analyze exercise sessions from exercise_logs
+        $exerciseLogs = $db->table('exercise_logs')
             ->where('user_id', $userId)
-            ->where('session_date >=', $startDate)
-            ->where('completion_status', 'completed')
+            ->where('logged_at >=', $startDate . ' 00:00:00')
             ->get()
-            ->getRowArray();
+            ->getResultArray();
 
-        if ($exerciseData && $exerciseData['count'] > 0) {
-            $sessionCount = (int) $exerciseData['count'];
-            $avgScore = (float) $exerciseData['avg_score'];
-
-            if ($sessionCount < 3) {
-                $insights[] = [
-                    'type'       => 'exercise',
-                    'severity'   => 'warning',
-                    'message'    => "You completed only {$sessionCount} exercise sessions this week.",
-                    'suggestion' => 'Aim for at least 3-4 sessions per week for optimal health.'
-                ];
-            } else {
-                $insights[] = [
-                    'type'       => 'exercise',
-                    'severity'   => 'positive',
-                    'message'    => "Great job! {$sessionCount} exercise sessions completed this week. 🏃",
-                    'suggestion' => 'Keep the momentum going!'
-                ];
-            }
-
-            if ($avgScore > 0 && $avgScore < 70) {
-                $insights[] = [
-                    'type'       => 'posture',
-                    'severity'   => 'warning',
-                    'message'    => "Your average posture score is " . round($avgScore) . "/100.",
-                    'suggestion' => 'Focus on form over speed. Use AR guidance for corrections.'
-                ];
-            }
+        $sessionCount = count($exerciseLogs);
+        if ($sessionCount < 3) {
+            $insights[] = [
+                'type'       => 'exercise',
+                'severity'   => 'warning',
+                'message'    => "You completed only {$sessionCount} exercise session(s) this week.",
+                'suggestion' => 'Aim for at least 3-4 sessions per week for optimal health.'
+            ];
         } else {
             $insights[] = [
                 'type'       => 'exercise',
-                'severity'   => 'alert',
-                'message'    => "No exercise sessions recorded this week.",
-                'suggestion' => 'Start with just 10 minutes of daily movement. Every step counts!'
+                'severity'   => 'positive',
+                'message'    => "Great job! {$sessionCount} exercise sessions completed this week. 🏃",
+                'suggestion' => 'Keep the momentum going!'
             ];
         }
 
-        // Analyze food logging consistency
-        $mealData = $db->table('meal_logs')
-            ->select('COUNT(DISTINCT DATE(logged_at)) as days_logged')
+        // Analyze food logging consistency from food_logs
+        $mealData = $db->table('food_logs')
+            ->select('COUNT(DISTINCT DATE(consumed_at)) as days_logged')
             ->where('user_id', $userId)
-            ->where('logged_at >=', $startDate)
+            ->where('deleted_at', null)
+            ->where('consumed_at >=', $startDate . ' 00:00:00')
             ->get()
             ->getRowArray();
 
         if ($mealData) {
-            $daysLogged = (int) $mealData['days_logged'];
+            $daysLogged = (int) ($mealData['days_logged'] ?? 0);
 
-            if ($daysLogged < 5) {
+            if ($daysLogged > 0 && $daysLogged < 5) {
                 $insights[] = [
                     'type'       => 'nutrition',
                     'severity'   => 'warning',
-                    'message'    => "You logged meals on only {$daysLogged} days this week.",
+                    'message'    => "You logged meals on only {$daysLogged} day(s) this week.",
                     'suggestion' => 'Consistent logging helps AI provide better diet recommendations.'
                 ];
             }

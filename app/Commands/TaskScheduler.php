@@ -124,14 +124,17 @@ class TaskScheduler extends BaseCommand
                 CLI::write("→ Running: {$task['name']}", 'light_gray');
 
                 try {
-                    $command = "php spark {$task['command']}";
+                    $phpBinary = escapeshellarg(PHP_BINARY);
+                    $sparkPath = escapeshellarg(ROOTPATH . 'spark');
+                    $command = "{$phpBinary} {$sparkPath} {$task['command']}";
                     exec($command . ' 2>&1', $output, $returnCode);
 
                     if ($returnCode === 0) {
                         CLI::write("  ✓ Completed: {$task['name']}", 'green');
                         $this->logTaskRun($task, 'success');
                     } else {
-                        CLI::write("  ✗ Failed: {$task['name']}", 'red');
+                        CLI::write("  ✗ Failed: {$task['name']} (Exit Code: {$returnCode})", 'red');
+                        CLI::write("    Output:\n" . implode("\n", $output), 'dark_gray');
                         $this->logTaskRun($task, 'failed', implode("\n", $output));
                     }
 

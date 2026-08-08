@@ -186,16 +186,45 @@ class QueueWorker extends BaseCommand
      */
     private function handleReportJob(array $payload): array
     {
-        $userId = $payload['user_id'];
-        $reportType = $payload['report_type'] ?? 'weekly';
+        $userId = (int) $payload['user_id'];
+        $format = $payload['format'] ?? 'pdf';
+        $module = $payload['module'] ?? 'all';
 
-        // Generate report logic here
-        // For now, return stub
+        CLI::write("  → Generating {$format} report for user {$userId} (module: {$module})...", 'light_gray');
+
+        $service = new \App\Libraries\ReportExportService();
+        $export = $service->generateExport($userId, $format, $module);
+
+        $dir = WRITEPATH . 'uploads/reports';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0777, true);
+        }
+
+        $filename = $export['filename'];
+        $filepath = $dir . '/' . $filename;
+        file_put_contents($filepath, $export['content']);
+
+        $downloadUrl = '/api/reports/download?file=' . urlencode($filename);
+
+        // Notify user
+        $notifService = new \App\Libraries\NotificationService();
+        $notifService->createNotification([
+            'user_ids'   => [$userId],
+            'created_by' => 0, // System
+            'message'    => "📄 Your health report ({$filename}) is ready for download.",
+            'type'       => 'report_ready',
+            'link'       => $downloadUrl
+        ]);
+
+        CLI::write("  ✓ Report generated successfully: {$filename}", 'green');
+
         return [
             'user_id'     => $userId,
-            'report_type' => $reportType,
+            'format'      => $format,
+            'module'      => $module,
             'generated'   => true,
-            'file_path'   => null
+            'file_name'   => $filename,
+            'download_url'=> $downloadUrl
         ];
     }
 }

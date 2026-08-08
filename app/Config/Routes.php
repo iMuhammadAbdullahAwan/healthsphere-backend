@@ -21,6 +21,9 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes)
     // Health check endpoint
     $routes->get('health', 'Health::index');
 
+    // Web Cron webhook endpoint (for IONOS / shared hosting)
+    $routes->get('cron/run', 'CronController::run');
+
     // Public auth routes
     $routes->group('auth', function ($routes) {
         $routes->post('register', 'Auth::register');
@@ -118,6 +121,13 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes)
 
         // Overall Stats Route
         $routes->get('overall-stats', 'StatsController::index');
+
+        // Reports & Data Exports
+        $routes->group('reports', function ($routes) {
+            $routes->get('export', 'ExportController::export');
+            $routes->post('request-async', 'ExportController::requestAsync');
+            $routes->get('download', 'ExportController::download');
+        });
 
         // Admin Routes (user_admin scoped operations; super_admin can still access)
         $routes->group('admin', ['filter' => 'admin'], function ($routes) {
