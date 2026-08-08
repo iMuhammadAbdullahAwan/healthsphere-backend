@@ -9,7 +9,6 @@ HealthSphere now supports real-time push notifications through Firebase Cloud Me
 When the backend creates a notification, it can now:
 
 - save the notification in the database,
-- deliver the event over WebSocket when the app is open,
 - and send a native push notification to the device notification tray.
 
 ## Flow Overview

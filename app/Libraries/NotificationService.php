@@ -4,21 +4,18 @@ namespace App\Libraries;
 
 use App\Models\NotificationModel;
 use App\Models\NotificationUserModel;
-use App\Libraries\InternalWebsocket;
 use App\Libraries\PushNotificationService;
 
 class NotificationService
 {
     protected $notificationModel;
     protected $notificationUserModel;
-    protected $websocket;
     protected $pushNotificationService;
 
     public function __construct()
     {
         $this->notificationModel = new NotificationModel();
         $this->notificationUserModel = new NotificationUserModel();
-        $this->websocket = new InternalWebsocket();
         $this->pushNotificationService = new PushNotificationService();
     }
 
@@ -56,7 +53,7 @@ class NotificationService
             return false;
         }
 
-        // Create notification_users records and send real-time notifications
+        // Create notification_users records and send push notifications
         $successCount = 0;
         foreach ($userIds as $userId) {
             // Insert into pivot table
@@ -78,41 +75,10 @@ class NotificationService
                         'notification_id' => (string) $notificationId,
                     ]
                 );
-
-
-                // Send real-time notification
-                $notification = $this->notificationModel->find($notificationId);
-                if ($notification) {
-                    $this->sendRealtimeNotification($userId, $notification);
-                } else {
-                    log_message('error', "Failed to fetch notification {$notificationId} for user {$userId}");
-                }
             } else {
                 log_message('error', "Failed to create pivot record for user {$userId}");
             }
         }
         return $notificationId;
-    }
-
-    /**
-     * Send real-time notification through WebSocket
-     *
-     * @param int $userId User ID to send to
-     * @param array $notification Notification data
-     * @return bool True on success, false on failure
-     */
-    protected function sendRealtimeNotification(int $userId, array $notification): bool
-    {
-        try {
-            $wsData = [
-                'type' => 'system_notification',
-                'user_id' => $userId,
-                'notification' => $notification
-            ];
-            return $this->websocket->sendMessage($wsData);
-        } catch (\Throwable $e) {
-            log_message('error', "Failed to send real-time notification: " . $e->getMessage());
-            return false;
-        }
     }
 }
