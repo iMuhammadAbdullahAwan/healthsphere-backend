@@ -85,10 +85,38 @@ Super admin APIs are separated under `/api/super-admin/*`.
 - `GET /api/super-admin/users/{id}/profile`
 - `PUT /api/super-admin/users/{id}/profile`
 - `POST /api/super-admin/users/{id}/profile/image`
+- `POST /api/super-admin/bootstrap/demo-user` (secret protected demo seed endpoint)
 - `PUT /api/super-admin/users/{id}/role`
 - `PUT /api/super-admin/users/{id}/assign`
 - `DELETE /api/super-admin/users/{id}/assign`
 - `DELETE /api/super-admin/users/{id}`
+
+## Demo Bootstrap Endpoint
+
+Use this endpoint to seed a full demo user and representative data across the core HealthSphere tables for production testing.
+
+### Endpoint
+
+`POST /api/super-admin/bootstrap/demo-user`
+
+### Required Headers
+
+```text
+Authorization: Bearer <super_admin_access_token>
+X-Bootstrap-Secret: <BOOTSTRAP_DEMO_SECRET>
+```
+
+### Behavior
+
+- Creates or refreshes the demo user `Muhammad Abdullah Awan`.
+- Seeds schedules, schedule logs, schedule history, notifications, diet plans, health profile, food logs, step sessions, exercise logs, device readings, wellness scores, insights, task logs, and queue rows.
+- Existing demo data for the same email is removed first so the result stays clean and repeatable.
+
+### Safety
+
+- Keep the secret in `.env` only.
+- Rotate the secret after the bootstrap is complete.
+- Do not expose this endpoint to non-admin users.
 
 ## Act On Behalf Flow (User Admin)
 

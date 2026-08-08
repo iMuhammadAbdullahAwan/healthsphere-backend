@@ -36,6 +36,11 @@
       "key": "user_id",
       "value": "",
       "type": "default"
+    },
+    {
+      "key": "bootstrap_secret",
+      "value": "change-this-to-a-long-random-secret",
+      "type": "default"
     }
   ],
   "item": [
@@ -1864,6 +1869,28 @@
                 { "key": "page", "value": "1" },
                 { "key": "limit", "value": "25" }
               ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Bootstrap Demo User Data",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "X-Bootstrap-Secret",
+                "value": "{{bootstrap_secret}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/super-admin/bootstrap/demo-user",
+              "host": ["{{base_url}}"],
+              "path": ["api", "super-admin", "bootstrap", "demo-user"]
             }
           },
           "response": []

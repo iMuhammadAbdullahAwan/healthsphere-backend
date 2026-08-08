@@ -163,6 +163,7 @@ All API responses follow this structure:
 | GET | `/api/super-admin/users` | Full platform users list |
 | GET | `/api/super-admin/user-admins` | List user_admin accounts with assigned-user counts |
 | GET | `/api/super-admin/users/unassigned` | List unassigned users |
+| POST | `/api/super-admin/bootstrap/demo-user` | Seed demo user and full feature dataset (secret protected) |
 | GET | `/api/super-admin/users/{id}/profile` | Get any managed user profile |
 | PUT | `/api/super-admin/users/{id}/profile` | Update any managed user profile |
 | POST | `/api/super-admin/users/{id}/profile/image` | Upload any managed user profile image |

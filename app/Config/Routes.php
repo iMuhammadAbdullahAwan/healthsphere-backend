@@ -147,6 +147,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes)
             $routes->get('users', 'Users::adminListUsers');
             $routes->get('user-admins', 'Users::adminListUserAdmins');
             $routes->get('users/unassigned', 'Users::adminListUnassignedUsers');
+            $routes->post('bootstrap/demo-user', 'BootstrapController::seedDemoUser');
             $routes->get('users/(:num)/profile', 'Users::adminGetManagedUserProfile/$1');
             $routes->put('users/(:num)/profile', 'Users::adminUpdateManagedUserProfile/$1');
             $routes->post('users/(:num)/profile/image', 'Users::adminUploadManagedUserProfileImage/$1');
