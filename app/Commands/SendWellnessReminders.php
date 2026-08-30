@@ -34,7 +34,6 @@ class SendWellnessReminders extends BaseCommand
 
         // Get active users who have notifications enabled
         $users = $userModel->where('deleted_at IS NULL')
-            ->where('status', 'active')
             ->findAll();
 
         if (empty($users)) {

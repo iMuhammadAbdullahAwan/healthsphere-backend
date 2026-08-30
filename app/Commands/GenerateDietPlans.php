@@ -36,7 +36,6 @@ class GenerateDietPlans extends BaseCommand
 
         // Get users with health profiles
         $users = $userModel->where('deleted_at IS NULL')
-            ->where('status', 'active')
             ->findAll();
 
         $generated = 0;

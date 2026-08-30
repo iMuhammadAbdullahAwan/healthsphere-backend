@@ -916,12 +916,16 @@ class FoodController extends BaseController
             $client = \Config\Services::curlrequest();
 
             // Step 1: Image Segmentation (upload image)
+            // CI4's CURLRequest does not support Guzzle-style multipart option.
+            // Use CURLOPT_POSTFIELDS with a CURLFile directly for proper file upload.
             $response = $client->request('POST', $this->openAIConfig->logMealBaseUrl . '/image/segmentation/complete', [
                 'headers' => [
                     'Authorization' => 'Bearer ' . $this->openAIConfig->logMealToken
                 ],
-                'multipart' => [
-                    'image' => new \CURLFile($filePath, $mimeType, $fileName)
+                'curl' => [
+                    CURLOPT_POSTFIELDS => [
+                        'image' => new \CURLFile($filePath, $mimeType, $fileName)
+                    ]
                 ],
                 'http_errors' => false,
                 'timeout' => 120
@@ -959,28 +963,37 @@ class FoodController extends BaseController
             }
 
             $body2 = json_decode($response->getBody(), true);
-            
+
             // Map LogMeal response to our nutritionData structure
+            // (field names verified against a live LogMeal v2 response)
             $nutrients = $body2['nutritional_info'] ?? [];
-            
+            $totalNutrients = $nutrients['totalNutrients'] ?? [];
+
+            $foodName = 'Unknown Food';
+            if (!empty($body2['foodName'])) {
+                $foodName = is_array($body2['foodName']) ? ($body2['foodName'][0] ?? $foodName) : $body2['foodName'];
+            } elseif (!empty($body1['recognition_results'][0]['name'])) {
+                $foodName = $body1['recognition_results'][0]['name'];
+            }
+
             return [
-                'food_name' => $body2['foodName'] ?? (is_array($body2['food_names'] ?? null) ? $body2['food_names'][0] : 'Unknown Food'),
-                'portion_size' => 'Standard portion',
+                'food_name' => $foodName,
+                'portion_size' => isset($body2['serving_size']) ? $body2['serving_size'] . 'g' : 'Standard portion',
                 'calories' => $nutrients['calories'] ?? 0,
-                'protein' => $nutrients['total_nutrients']['protein']['quantity'] ?? ($nutrients['protein'] ?? 0),
-                'carbohydrates' => $nutrients['total_nutrients']['chocdf']['quantity'] ?? ($nutrients['carbohydrates'] ?? 0),
-                'fat' => $nutrients['total_nutrients']['fat']['quantity'] ?? ($nutrients['fat'] ?? 0),
-                'fiber' => $nutrients['total_nutrients']['fibtg']['quantity'] ?? ($nutrients['fiber'] ?? 0),
-                'sugar' => $nutrients['total_nutrients']['sugar']['quantity'] ?? ($nutrients['sugar'] ?? 0),
-                'sodium' => $nutrients['total_nutrients']['na']['quantity'] ?? ($nutrients['sodium'] ?? 0),
+                'protein' => $totalNutrients['PROCNT']['quantity'] ?? 0,
+                'carbohydrates' => $totalNutrients['CHOCDF']['quantity'] ?? 0,
+                'fat' => $totalNutrients['FAT']['quantity'] ?? 0,
+                'fiber' => $totalNutrients['FIBTG']['quantity'] ?? 0,
+                'sugar' => $totalNutrients['SUGAR']['quantity'] ?? 0,
+                'sodium' => $totalNutrients['NA']['quantity'] ?? 0,
                 'confidence_score' => isset($body1['recognition_results'][0]['prob']) ? round($body1['recognition_results'][0]['prob'] * 100) : 100,
-                
+
                 // Extra Free Features from LogMeal
-                'food_type' => $body1['recognition_results'][0]['food_type'] ?? null,
-                'food_family' => $body1['recognition_results'][0]['food_family'] ?? null,
-                'nutritional_score' => $body2['nutritional_score'] ?? null, // A, B, C, D, E
-                'intake_reference' => $body2['dailyIntakeReference'] ?? null, // LOW, MEDIUM, HIGH
-                
+                'food_type' => $body1['recognition_results'][0]['foodType']['name'] ?? null,
+                'food_family' => $body1['recognition_results'][0]['foodFamily'][0]['name'] ?? null,
+                'nutritional_score' => $body2['image_nutri_score']['nutri_score_category'] ?? null, // A, B, C, D, E
+                'intake_reference' => $nutrients['dailyIntakeReference'] ?? null, // per-nutrient LOW/MEDIUM/HIGH breakdown
+
                 'raw_logmeal_response' => $body2
             ];
         } catch (\Throwable $e) {

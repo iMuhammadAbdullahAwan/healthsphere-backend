@@ -17,24 +17,7 @@ if (!function_exists('logError')) {
      */
     function logError(Throwable $e)
     {
-        $errorLogModel = new \App\Models\ErrorLogModel();
-        $data = [
-            'error_message' => $e->getMessage(),
-            'stack_trace' => $e->getTraceAsString(),
-            'file_name' => $e->getFile(),
-            'method_name' => $e->getTrace()[0]['function'] ?? null,
-            'line_number' => $e->getLine(),
-            'additional_info' => $e->__toString(),
-            'user_id' => null,
-            'created_at' => date('Y-m-d H:i:s'),
-        ];
-
-        try {
-            $errorLogModel->insert($data);
-        } catch (\Exception $logException) {
-            // If logging fails, write to file
-            log_message('error', 'Failed to log error to database: ' . $e->getMessage());
-        }
+        log_message('error', $e->getMessage() . "\n" . $e->getTraceAsString());
     }
 }
 

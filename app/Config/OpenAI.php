@@ -25,7 +25,7 @@ class OpenAI extends BaseConfig
 
     // LogMeal Configuration
     public string $logMealToken;
-    public string $logMealBaseUrl = 'https://api.logmeal.com/v2';
+    public string $logMealBaseUrl = 'https://api.logmeal.es/v2';
 
     // Food Analysis Mode
     public string $foodAnalysisMode;
