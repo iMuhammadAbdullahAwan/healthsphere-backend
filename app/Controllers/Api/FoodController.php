@@ -916,16 +916,15 @@ class FoodController extends BaseController
             $client = \Config\Services::curlrequest();
 
             // Step 1: Image Segmentation (upload image)
-            // CI4's CURLRequest does not support Guzzle-style multipart option.
-            // Use CURLOPT_POSTFIELDS with a CURLFile directly for proper file upload.
+            // CI4's CURLRequest has no Guzzle-style raw 'curl' passthrough option
+            // (it's silently ignored), so a file upload must go through its native
+            // 'multipart' option, which maps straight to CURLOPT_POSTFIELDS.
             $response = $client->request('POST', $this->openAIConfig->logMealBaseUrl . '/image/segmentation/complete', [
                 'headers' => [
                     'Authorization' => 'Bearer ' . $this->openAIConfig->logMealToken
                 ],
-                'curl' => [
-                    CURLOPT_POSTFIELDS => [
-                        'image' => new \CURLFile($filePath, $mimeType, $fileName)
-                    ]
+                'multipart' => [
+                    'image' => new \CURLFile($filePath, $mimeType, $fileName)
                 ],
                 'http_errors' => false,
                 'timeout' => 120
@@ -969,11 +968,15 @@ class FoodController extends BaseController
             $nutrients = $body2['nutritional_info'] ?? [];
             $totalNutrients = $nutrients['totalNutrients'] ?? [];
 
+            // Top recognition candidate lives at segmentation_results[0].recognition_results[0],
+            // NOT at the top level of body1 (verified against a live response).
+            $topResult = $body1['segmentation_results'][0]['recognition_results'][0] ?? [];
+
             $foodName = 'Unknown Food';
             if (!empty($body2['foodName'])) {
                 $foodName = is_array($body2['foodName']) ? ($body2['foodName'][0] ?? $foodName) : $body2['foodName'];
-            } elseif (!empty($body1['recognition_results'][0]['name'])) {
-                $foodName = $body1['recognition_results'][0]['name'];
+            } elseif (!empty($topResult['name'])) {
+                $foodName = $topResult['name'];
             }
 
             return [
@@ -986,11 +989,11 @@ class FoodController extends BaseController
                 'fiber' => $totalNutrients['FIBTG']['quantity'] ?? 0,
                 'sugar' => $totalNutrients['SUGAR']['quantity'] ?? 0,
                 'sodium' => $totalNutrients['NA']['quantity'] ?? 0,
-                'confidence_score' => isset($body1['recognition_results'][0]['prob']) ? round($body1['recognition_results'][0]['prob'] * 100) : 100,
+                'confidence_score' => isset($topResult['prob']) ? round($topResult['prob'] * 100) : 100,
 
                 // Extra Free Features from LogMeal
-                'food_type' => $body1['recognition_results'][0]['foodType']['name'] ?? null,
-                'food_family' => $body1['recognition_results'][0]['foodFamily'][0]['name'] ?? null,
+                'food_type' => $body1['foodType']['name'] ?? ($topResult['foodType']['name'] ?? null),
+                'food_family' => $body1['foodFamily'][0]['name'] ?? ($topResult['foodFamily'][0]['name'] ?? null),
                 'nutritional_score' => $body2['image_nutri_score']['nutri_score_category'] ?? null, // A, B, C, D, E
                 'intake_reference' => $nutrients['dailyIntakeReference'] ?? null, // per-nutrient LOW/MEDIUM/HIGH breakdown
 
