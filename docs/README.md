@@ -8,6 +8,7 @@ This documentation covers all available API endpoints organized by feature:
 
 ### Feature Documentation
 
+- **[Frontend Changelog](FRONTEND_CHANGELOG.md)** - ⚠️ Recent backend changes/fixes and what the frontend needs to update
 - **[Authentication](AUTH.md)** - User registration, login, OTP, password reset
 - **[User Profile](PROFILE.md)** - Profile management, updates, image upload
 - **[Notifications](NOTIFICATIONS.md)** - Notification management and real-time updates

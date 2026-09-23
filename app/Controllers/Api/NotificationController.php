@@ -123,7 +123,11 @@ class NotificationController extends BaseController
     public function show(int $notificationId): ResponseInterface
     {
         try {
-            $details = $this->notificationModel->getNotificationWithCreator($notificationId);
+            if (!$this->current_user_id) {
+                return sendApiResponse(null, 'User not authenticated', 401);
+            }
+
+            $details = $this->notificationModel->getNotificationWithCreator($notificationId, $this->current_user_id);
 
             if (!$details) {
                 return sendApiResponse(null, 'Notification not found', 404);

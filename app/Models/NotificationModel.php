@@ -93,18 +93,25 @@ class NotificationModel extends Model
     }
 
     /**
-     * Get notification with creator details for a specific user
+     * Get a single notification with creator details, scoped to a specific
+     * recipient via the notification_users ownership relationship. Returns
+     * null if the notification does not exist OR was not sent to this user,
+     * so a caller cannot distinguish "not found" from "not yours".
      */
-    public function getNotificationWithCreator(int $notificationId): ?array
+    public function getNotificationWithCreator(int $notificationId, int $userId): ?array
     {
         return $this->select('
             notifications.*,
             users.full_name,
             users.email,
-            users.profile_img
+            users.profile_img,
+            notification_users.is_read,
+            notification_users.read_at
         ')
+            ->join('notification_users', 'notification_users.notification_id = notifications.id')
             ->join('users', 'users.id = notifications.created_by')
             ->where('notifications.id', $notificationId)
+            ->where('notification_users.user_id', $userId)
             ->first();
     }
 

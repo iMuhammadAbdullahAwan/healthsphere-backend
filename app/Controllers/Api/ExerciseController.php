@@ -41,10 +41,28 @@ class ExerciseController extends BaseController
             $query = $this->exerciseLogModel->where('user_id', $this->current_user_id);
 
             if ($search) {
-                $query->like('exercise_name', $search);
+                // Search across every free-text field a user might recall a
+                // logged exercise by, not just the name (Phase 7 fix) —
+                // mirrors the grouped orLike() pattern already used
+                // correctly for schedule history search.
+                $query->groupStart()
+                    ->like('exercise_name', $search)
+                    ->orLike('notes', $search)
+                    ->orLike('count', $search)
+                    ->groupEnd();
             }
 
-            $total = (clone $query)->countAllResults();
+            // NOTE: `clone $query` does NOT produce an independent copy here —
+            // $query is a Model instance, and Model's underlying query
+            // builder is a nested object property, so PHP's default shallow
+            // clone still shares the SAME builder. countAllResults()
+            // resets the builder's WHERE conditions (including the
+            // user_id scope above) by default once it runs, so the
+            // subsequent findAll() below was executing with NO conditions
+            // at all — returning every user's exercise logs. Passing
+            // `false` keeps the conditions intact for the real query that
+            // follows instead of relying on a clone that never helped.
+            $total = $query->countAllResults(false);
             $logs = $query->orderBy('performed_at', 'DESC')->findAll($limit, $offset);
 
             return sendApiResponse([

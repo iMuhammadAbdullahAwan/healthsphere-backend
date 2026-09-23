@@ -97,7 +97,10 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], function ($routes)
             $routes->delete('sessions/(:num)', 'StepsController::delete/$1');
             $routes->get('tracking/status', 'StepsController::getStatus');
             $routes->patch('tracking', 'StepsController::toggleTracking');
-            $routes->post('auto-session', 'StepsController::autoSession'); // Auto session create/update (one per day)
+            $routes->post('auto-session', 'StepsController::autoSession'); // Legacy: auto session create/update (one per day)
+            $routes->post('tracking/start', 'StepsController::startTracking');
+            $routes->patch('tracking/live', 'StepsController::liveUpdate');
+            $routes->post('tracking/stop', 'StepsController::stopTracking');
         });
 
         // Exercise Routes

@@ -67,6 +67,10 @@ class CreateNotificationsTable extends Migration
 
     public function down()
     {
-        $this->forge->dropTable('notifications');
+        // Use the "if exists" form: RefactorNotificationsTable (the next
+        // migration) already drops this same table as part of its own
+        // down(), so by the time a full regress reaches this migration the
+        // table may already be gone.
+        $this->forge->dropTable('notifications', true);
     }
 }

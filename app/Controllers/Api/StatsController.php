@@ -343,7 +343,9 @@ class StatsController extends BaseController
             $totalDistance += (float)$s['distance_km'];
             $totalCalories += (float)$s['calories'];
 
-            $date = date('Y-m-d', strtotime($s['started_at'] ?? $s['created_at']));
+            // tracking_date is set on every row now (Phase 5); fall back to
+            // started_at for any pre-existing row where it's somehow blank.
+            $date = $s['tracking_date'] ?: date('Y-m-d', strtotime($s['started_at'] ?? $s['created_at']));
             if (!isset($stepsPerDay[$date])) {
                 $stepsPerDay[$date] = 0;
             }

@@ -26,7 +26,10 @@ class ScheduleModel extends Model
         'max_occurrences',
         'reminder_enabled',
         'reminder_mode',
-        'voice_command_text',
+        // voice_command_text intentionally removed (Phase 10): nothing
+        // downstream ever reads it, so it's no longer part of the write
+        // contract. Column is left in place (existing rows still show it
+        // on read) — dropping it is a separate, documented follow-up.
         'status',
         'medicine_details',
         'food_details',
@@ -54,7 +57,10 @@ class ScheduleModel extends Model
         'repeat_type'    => 'required|in_list[once,daily,weekly,custom_days]',
         'end_condition'  => 'required|in_list[never,on_date,after_occurrences]',
         'reminder_enabled' => 'permit_empty|in_list[0,1]',
-        'reminder_mode'  => 'permit_empty|in_list[notification,voice,both]',
+        // Phase 10: 'voice'/'both' are no longer accepted; the controller
+        // normalizes to 'notification' before this ever runs, and the rule
+        // is tightened here too as defense-in-depth/documentation of intent.
+        'reminder_mode'  => 'permit_empty|in_list[notification]',
         'status'         => 'permit_empty|in_list[active,paused,completed,canceled]',
         'image'          => 'permit_empty|string|max_length[255]',
     ];
@@ -427,9 +433,29 @@ class ScheduleModel extends Model
     /**
      * Delete user schedule
      */
-    public function deleteUserSchedule(int $scheduleId, int $userId)
+    /**
+     * Deletes a schedule if it belongs to the given user, returning whether
+     * a row was actually found and removed. Checks existence explicitly
+     * first (matching the pattern already used by ExerciseController and
+     * StepsController's own delete() methods) rather than trusting a bare
+     * delete()'s return value: CI4's Model::delete() reports whether the
+     * DELETE query executed successfully, not whether any row matched the
+     * WHERE clause, so a delete attempt against another user's or a
+     * nonexistent schedule ID previously still reported "success" (HTTP 200)
+     * even though nothing was actually removed.
+     */
+    public function deleteUserSchedule(int $scheduleId, int $userId): bool
     {
-        return $this->where([
+        $exists = $this->where([
+            'id'      => $scheduleId,
+            'user_id' => $userId,
+        ])->countAllResults() > 0;
+
+        if (!$exists) {
+            return false;
+        }
+
+        return (bool) $this->where([
             'id'      => $scheduleId,
             'user_id' => $userId,
         ])->delete();

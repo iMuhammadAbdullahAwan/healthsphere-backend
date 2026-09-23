@@ -158,12 +158,18 @@ class TokenFilter implements FilterInterface
                 $effectiveUserId = $targetUserId;
             }
 
+            $isActingAsUser = $effectiveUserId !== $actorUserId;
+
+            if ($isActingAsUser) {
+                $this->logActAsUserEvent($request, $actorUserId, $effectiveUserId, $actorRole);
+            }
+
             // Inject effective user context and actor context into request.
             $currentPostData = $request->getPost();
             $currentPostData['current_user_id'] = $effectiveUserId;
             $currentPostData['actor_user_id'] = $actorUserId;
             $currentPostData['actor_role'] = $actorRole;
-            $currentPostData['is_acting_as_user'] = $effectiveUserId !== $actorUserId ? 1 : 0;
+            $currentPostData['is_acting_as_user'] = $isActingAsUser ? 1 : 0;
             $request->setGlobal('post', $currentPostData);
         } catch (\Firebase\JWT\ExpiredException $e) {
             return $response->setJSON([
@@ -198,5 +204,30 @@ class TokenFilter implements FilterInterface
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {
         // No action needed after request
+    }
+
+    /**
+     * Lightweight audit trail for the X-Act-As-User-Id delegation feature,
+     * using the project's existing log_message() mechanism (writes to the
+     * standard CodeIgniter log at the 'info' level; no new logging
+     * subsystem is introduced). Only identifiers, the route, and the
+     * timestamp are recorded — never tokens, headers, or request bodies.
+     *
+     * @param RequestInterface|IncomingRequest $request
+     */
+    private function logActAsUserEvent(RequestInterface $request, int $actorUserId, int $targetUserId, string $actorRole): void
+    {
+        log_message(
+            'info',
+            'ACT_AS_USER: actor_user_id={0} actor_role={1} target_user_id={2} method={3} route={4} at={5}',
+            [
+                $actorUserId,
+                $actorRole,
+                $targetUserId,
+                $request->getMethod(),
+                $request->getUri()->getPath(),
+                date('Y-m-d H:i:s'),
+            ]
+        );
     }
 }

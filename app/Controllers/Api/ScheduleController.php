@@ -287,9 +287,17 @@ class ScheduleController extends BaseController
             // and an `image` file field for the image file.
             $data = null;
             $file = $this->request->getFile('image');
+            $payload = $this->request->getPost('payload') ?? null;
 
-            if ($this->request->getPost() || ($file && $file->isValid())) {
-                $payload = $this->request->getPost('payload') ?? null;
+            // NOTE: TokenFilter injects current_user_id/actor_user_id/etc.
+            // into the request's POST superglobal on every authenticated
+            // request (see app/Filters/TokenFilter.php) so that they're
+            // available on GET/PUT/DELETE requests too. That means
+            // $this->request->getPost() is never actually empty, so it
+            // cannot be used to detect "this is a multipart/form request" —
+            // detect that from an actual file or `payload` field instead,
+            // and treat anything else as a plain JSON body.
+            if ($payload || ($file && $file->isValid())) {
                 if ($payload) {
                     $data = json_decode($payload, true);
                     if (!is_array($data)) {
@@ -312,7 +320,15 @@ class ScheduleController extends BaseController
             // Set defaults
             $data['status'] = $data['status'] ?? 'active';
             $data['reminder_enabled'] = $data['reminder_enabled'] ?? true;
-            $data['reminder_mode'] = $data['reminder_mode'] ?? 'notification';
+            // Phase 10: 'voice' and 'both' were accepted here and stored, but
+            // nothing downstream (NotificationService, DispatchScheduleReminders)
+            // ever reads reminder_mode to decide anything — voice reminders
+            // never actually did anything. Normalize instead of rejecting, so
+            // an older client that still sends 'voice'/'both' doesn't start
+            // getting validation errors; it silently becomes 'notification',
+            // which is what already happened functionally either way.
+            $data['reminder_mode'] = 'notification';
+            unset($data['voice_command_text']);
 
             // Validate required fields based on schedule type
             // If any detail fields were provided as JSON strings in form-data, decode them into arrays
@@ -420,11 +436,12 @@ class ScheduleController extends BaseController
             }
 
             // Support both JSON bodies and multipart/form-data uploads for updates as well.
+            // See the same note in create() re: why getPost() can't be used to detect this.
             $data = null;
             $file = $this->request->getFile('image');
+            $payload = $this->request->getPost('payload') ?? null;
 
-            if ($this->request->getPost() || ($file && $file->isValid())) {
-                $payload = $this->request->getPost('payload') ?? null;
+            if ($payload || ($file && $file->isValid())) {
                 if ($payload) {
                     $data = json_decode($payload, true);
                     if (!is_array($data)) {
@@ -443,6 +460,14 @@ class ScheduleController extends BaseController
 
             // Prevent changing user_id
             unset($data['user_id']);
+
+            // Phase 10: same reminder-voice normalization as create() — see
+            // the comment there. Only touches the value when the client
+            // actually sent one, since this is a partial-update endpoint.
+            if (array_key_exists('reminder_mode', $data)) {
+                $data['reminder_mode'] = 'notification';
+            }
+            unset($data['voice_command_text']);
 
             // Handle uploaded image file for update (multipart/form-data)
             if ($file && $file->isValid() && !$file->hasMoved()) {
@@ -499,6 +524,20 @@ class ScheduleController extends BaseController
 
             // Get updated schedule
             $schedule = $this->scheduleModel->find($id);
+
+            // If timing/recurrence changed, the already-materialized pending
+            // schedule_logs for this schedule can go stale (the log generator
+            // only fills in dates that don't have a row yet, so it never
+            // revisits one created before this edit). Reconcile them so, e.g.,
+            // moving today's occurrence to a later time actually takes effect.
+            $timingFields = ['start_time', 'start_date', 'end_date', 'repeat_type', 'repeat_days'];
+            if (array_intersect($timingFields, array_keys($data))) {
+                try {
+                    $this->scheduleLogModel->reconcilePendingLogsForScheduleChange($schedule);
+                } catch (\Throwable $e) {
+                    log_message('error', 'Failed to reconcile schedule logs after update: ' . $e->getMessage());
+                }
+            }
 
             return sendApiResponse($schedule, 'Schedule updated successfully', 200);
         } catch (\Throwable $e) {

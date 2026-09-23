@@ -327,8 +327,9 @@ class Users extends BaseController
                 ],
                 'phone' => [
                     'label'  => 'Phone Number',
-                    'rules'  => 'permit_empty|min_length[10]|max_length[20]|regex_match[/^\+?[0-9\s\-\(\)]+$/]',
+                    'rules'  => 'required|min_length[10]|max_length[20]|regex_match[/^\+?[0-9\s\-\(\)]+$/]',
                     'errors' => [
+                        'required'    => 'Phone number is required.',
                         'min_length'  => 'Phone number must be at least 10 characters.',
                         'max_length'  => 'Phone number cannot exceed 20 characters.',
                         'regex_match' => 'Phone number can only contain numbers, spaces, dashes, parentheses, and plus sign.'
@@ -1148,8 +1149,9 @@ class Users extends BaseController
                 ],
                 'phone' => [
                     'label'  => 'Phone Number',
-                    'rules'  => 'permit_empty|min_length[10]|max_length[20]|regex_match[/^\+?[0-9\s\-\(\)]+$/]',
+                    'rules'  => 'required|min_length[10]|max_length[20]|regex_match[/^\+?[0-9\s\-\(\)]+$/]',
                     'errors' => [
+                        'required'    => 'Phone number is required.',
                         'min_length'  => 'Phone number must be at least 10 characters.',
                         'max_length'  => 'Phone number cannot exceed 20 characters.',
                         'regex_match' => 'Phone number can only contain numbers, spaces, dashes, parentheses, and plus sign.'

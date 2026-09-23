@@ -36,64 +36,76 @@ class WellnessController extends BaseController
             $endDate = date('Y-m-d H:i:s');
             $startDate = date('Y-m-d H:i:s', strtotime('-7 days'));
 
-            // 1. Metabolic Integrity (30%) - Based on Device Readings
-            $metabolicScore = $this->calculateMetabolicScore($startDate, $endDate);
+            // Each domain now reports whether it actually has data in the
+            // window, not just a score — a domain with zero rows is a
+            // different thing from a domain with rows that legitimately
+            // average out low, and only domains with real data should
+            // influence the overall score (Phase 6: no more fabricated
+            // optimistic defaults for "no data").
+            $domainWeights = ['metabolic' => 0.30, 'routine' => 0.30, 'nutrition' => 0.20, 'activity' => 0.20];
+            $domains = [
+                'metabolic' => $this->calculateMetabolicScore($startDate, $endDate),
+                'routine'   => $this->calculateRoutineScore($startDate, $endDate),
+                'nutrition' => $this->calculateNutritionScore($startDate, $endDate),
+                'activity'  => $this->calculateActivityScore($startDate, $endDate),
+            ];
 
-            // 2. Routine Adherence (30%) - Based on Schedule Logs
-            $routineScore = $this->calculateRoutineScore($startDate, $endDate);
+            $availableWeight = 0.0;
+            $weightedSum = 0.0;
+            foreach ($domains as $key => $domain) {
+                if ($domain['has_data']) {
+                    $availableWeight += $domainWeights[$key];
+                    $weightedSum += $domain['score'] * $domainWeights[$key];
+                }
+            }
 
-            // 3. Nutritional Balance (20%) - Based on Food Logs
-            $nutritionScore = $this->calculateNutritionScore($startDate, $endDate);
+            $hasSufficientData = $availableWeight > 0;
+            // Renormalize across only the domains that actually have data,
+            // so e.g. activity-only data isn't diluted by three assumed zeros.
+            $overallScore = $hasSufficientData ? round($weightedSum / $availableWeight) : null;
 
-            // 4. Activity & Vigor (20%) - Based on Steps & Exercises
-            $activityScore = $this->calculateActivityScore($startDate, $endDate);
-
-            // Calculate Overall Score
-            $overallScore = round(
-                ($metabolicScore * 0.30) + 
-                ($routineScore * 0.30) + 
-                ($nutritionScore * 0.20) + 
-                ($activityScore * 0.20)
-            );
-
-            $status = $this->wellnessModel->getStatusFromScore($overallScore);
-
-            // Determine Trend (comparing with previous 7-day period)
-            $trend = $this->determineTrend($overallScore);
-
-            // Generate AI Insight
-            $insight = $this->generateAIInsight([
-                'overall'   => $overallScore,
-                'metabolic' => $metabolicScore,
-                'routine'   => $routineScore,
-                'nutrition' => $nutritionScore,
-                'activity'  => $activityScore,
-                'status'    => $status
-            ]);
+            $status = $hasSufficientData ? $this->wellnessModel->getStatusFromScore($overallScore) : 'insufficient_data';
+            $trend = $hasSufficientData ? $this->determineTrend($overallScore) : 'stable';
+            $insight = $hasSufficientData
+                ? $this->generateAIInsight([
+                    'overall'   => $overallScore,
+                    'metabolic' => $domains['metabolic']['score'],
+                    'routine'   => $domains['routine']['score'],
+                    'nutrition' => $domains['nutrition']['score'],
+                    'activity'  => $domains['activity']['score'],
+                    'status'    => $status,
+                    'domains'   => $domains,
+                ])
+                : 'Not enough health data yet to calculate your wellness score. Log a device reading, a meal, an activity, or a schedule to get started.';
 
             $data = [
-                'overall_score' => (int)$overallScore,
-                'health_status' => $status,
-                'trend'         => $trend,
-                'ai_advisor'    => $insight,
+                'overall_score'        => $hasSufficientData ? (int) $overallScore : null,
+                'health_status'        => $status,
+                'has_sufficient_data'  => $hasSufficientData,
+                'trend'                => $trend,
+                'ai_advisor'           => $insight,
                 'domains' => [
                     'metabolic' => [
-                        'score' => (int)$metabolicScore,
+                        'score' => $domains['metabolic']['has_data'] ? (int) $domains['metabolic']['score'] : null,
+                        'has_data' => $domains['metabolic']['has_data'],
                         'label' => 'Metabolic Integrity',
                         'description' => 'Stability of vitals like glucose and BP.'
                     ],
                     'routine' => [
-                        'score' => (int)$routineScore,
+                        'score' => $domains['routine']['has_data'] ? (int) $domains['routine']['score'] : null,
+                        'has_data' => $domains['routine']['has_data'],
                         'label' => 'Routine Adherence',
                         'description' => 'Consistency in following medication and health tasks.'
                     ],
                     'nutrition' => [
-                        'score' => (int)$nutritionScore,
+                        'score' => $domains['nutrition']['has_data'] ? (int) $domains['nutrition']['score'] : null,
+                        'has_data' => $domains['nutrition']['has_data'],
                         'label' => 'Nutritional Balance',
                         'description' => 'Regularity and quality of meal logging.'
                     ],
                     'activity' => [
-                        'score' => (int)$activityScore,
+                        'score' => $domains['activity']['has_data'] ? (int) $domains['activity']['score'] : null,
+                        'has_data' => $domains['activity']['has_data'],
                         'label' => 'Activity & Vigor',
                         'description' => 'Physical movement and workout frequency.'
                     ]
@@ -101,8 +113,15 @@ class WellnessController extends BaseController
                 'updated_at' => date('Y-m-d H:i:s')
             ];
 
-            // Save snapshot for today (async-ish/background)
-            $this->saveDailySnapshot($data);
+            // Only snapshot days with an actual score: the wellness_scores
+            // schema's overall_score/status columns are NOT NULL with a
+            // fixed status enum that has no "insufficient data" value, and
+            // widening it isn't warranted just to persist "nothing to show
+            // yet" — skipping the snapshot is the safer, schema-preserving
+            // choice (see the implementation report).
+            if ($hasSufficientData) {
+                $this->saveDailySnapshot($data);
+            }
 
             return sendApiResponse($data, 'Wellness intelligence retrieved successfully');
         } catch (\Throwable $e) {
@@ -154,7 +173,10 @@ class WellnessController extends BaseController
 
     // --- Private Calculation Methods ---
 
-    private function calculateMetabolicScore($start, $end): float
+    /**
+     * @return array{score: float, has_data: bool}
+     */
+    private function calculateMetabolicScore($start, $end): array
     {
         $deviceModel = new DeviceReadingModel();
         $readings = $deviceModel->builder()
@@ -165,17 +187,22 @@ class WellnessController extends BaseController
             ->get()
             ->getResultArray();
 
-        if (empty($readings)) return 70.0;
+        if (empty($readings)) {
+            return ['score' => 0.0, 'has_data' => false];
+        }
 
         $normalCount = 0;
         foreach ($readings as $r) {
             if (isset($r['status']) && $r['status'] === 'normal') $normalCount++;
         }
 
-        return round(($normalCount / count($readings)) * 100, 2);
+        return ['score' => round(($normalCount / count($readings)) * 100, 2), 'has_data' => true];
     }
 
-    private function calculateRoutineScore($start, $end): float
+    /**
+     * @return array{score: float, has_data: bool}
+     */
+    private function calculateRoutineScore($start, $end): array
     {
         $logModel = new \App\Models\ScheduleLogModel();
         $historyModel = new \App\Models\ScheduleHistoryModel();
@@ -197,7 +224,9 @@ class WellnessController extends BaseController
             ->getResultArray();
 
         $totalItems = count($logs) + count($history);
-        if ($totalItems === 0) return 75.0;
+        if ($totalItems === 0) {
+            return ['score' => 0.0, 'has_data' => false];
+        }
 
         $doneCount = 0;
         foreach ($logs as $l) {
@@ -207,10 +236,13 @@ class WellnessController extends BaseController
             if (isset($h['status']) && ($h['status'] === 'completed' || $h['status'] === 'done')) $doneCount++;
         }
 
-        return round(($doneCount / $totalItems) * 100, 2);
+        return ['score' => round(($doneCount / $totalItems) * 100, 2), 'has_data' => true];
     }
 
-    private function calculateNutritionScore($start, $end): float
+    /**
+     * @return array{score: float, has_data: bool}
+     */
+    private function calculateNutritionScore($start, $end): array
     {
         $foodModel = new FoodLogModel();
         $logs = $foodModel->builder()
@@ -221,7 +253,9 @@ class WellnessController extends BaseController
             ->get()
             ->getResultArray();
 
-        if (empty($logs)) return 50.0;
+        if (empty($logs)) {
+            return ['score' => 0.0, 'has_data' => false];
+        }
 
         $days = [];
         foreach ($logs as $l) {
@@ -237,27 +271,27 @@ class WellnessController extends BaseController
             elseif ($count >= 1) $consistencyScore += (50 / 7);
         }
 
-        return min(100, round($consistencyScore, 2));
+        return ['score' => min(100, round($consistencyScore, 2)), 'has_data' => true];
     }
 
-    private function calculateActivityScore($start, $end): float
+    /**
+     * @return array{score: float, has_data: bool}
+     */
+    private function calculateActivityScore($start, $end): array
     {
         $userModel = new UserModel();
         $user = $userModel->find($this->current_user_id);
         $goal = (int)($user['daily_step_goal'] ?? 5000);
 
         $stepModel = new StepSessionModel();
-        $steps = $stepModel->builder()
+        $stepRow = $stepModel->builder()
             ->where('user_id', $this->current_user_id)
             ->where('started_at >=', $start)
             ->where('started_at <=', $end)
             ->selectSum('steps')
+            ->selectCount('id', 'row_count')
             ->get()
             ->getRowArray();
-
-        $totalSteps = (int)($steps['steps'] ?? 0);
-        $avgDailySteps = $totalSteps / 7;
-        $stepRatio = ($goal > 0) ? min(1, $avgDailySteps / $goal) : 1;
 
         $exerciseModel = new ExerciseLogModel();
         $workouts = $exerciseModel->builder()
@@ -266,9 +300,22 @@ class WellnessController extends BaseController
             ->where('performed_at <=', $end)
             ->countAllResults();
 
+        // Has data if there is at least one step session or exercise log row
+        // in the window — distinct from "rows exist but summed to zero
+        // steps" (a legitimate zero), which must still score 0, not be
+        // treated as "no data".
+        $hasData = ((int) ($stepRow['row_count'] ?? 0)) > 0 || $workouts > 0;
+        if (!$hasData) {
+            return ['score' => 0.0, 'has_data' => false];
+        }
+
+        $totalSteps = (int)($stepRow['steps'] ?? 0);
+        $avgDailySteps = $totalSteps / 7;
+        $stepRatio = ($goal > 0) ? min(1, $avgDailySteps / $goal) : 1;
+
         $workoutRatio = min(1, $workouts / 3);
 
-        return round((($stepRatio * 50) + ($workoutRatio * 50)), 2);
+        return ['score' => round((($stepRatio * 50) + ($workoutRatio * 50)), 2), 'has_data' => true];
     }
 
     private function determineTrend($currentScore): string
@@ -298,11 +345,19 @@ class WellnessController extends BaseController
             return "Alert: Your wellness indicators suggest a critical decline. Multiple missed routines combined with abnormal vitals require immediate attention. Please review your medication adherence and consult your healthcare provider.";
         }
 
-        // Identify weakest domain
-        $weakest = 'metabolic';
-        $minScore = $data['metabolic'];
+        // Identify the weakest domain among those that actually have data —
+        // a domain with no data isn't "weak", it's simply unknown, and
+        // shouldn't be singled out for advice ahead of a domain that
+        // genuinely scored low.
+        $available = array_filter(['metabolic', 'routine', 'nutrition', 'activity'], static function ($d) use ($data) {
+            return $data['domains'][$d]['has_data'] ?? true;
+        });
+        $available = $available ?: ['metabolic', 'routine', 'nutrition', 'activity'];
 
-        foreach (['routine', 'nutrition', 'activity'] as $d) {
+        $weakest = $available[array_key_first($available)];
+        $minScore = $data[$weakest];
+
+        foreach ($available as $d) {
             if ($data[$d] < $minScore) {
                 $minScore = $data[$d];
                 $weakest = $d;

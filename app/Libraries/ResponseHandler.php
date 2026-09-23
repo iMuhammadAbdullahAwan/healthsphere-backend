@@ -37,7 +37,18 @@ class ResponseHandler extends Response
     public function send($data = null, string $message = '', ?int $status = null, $locale = "en")
     {
         if ($data === null && $status === null) {
-            $status = 404;
+            // A caller passing no data and no explicit status means "nothing
+            // to return, and no error occurred" (e.g. sendApiResponse(null,
+            // 'X deleted successfully')) — every real call site with this
+            // exact shape in this codebase (DeviceController::delete(),
+            // ExerciseController::delete(), StepsController::delete()) is a
+            // success case, not a not-found case; every genuine 404 in this
+            // app already passes 404 explicitly (31 call sites do). This
+            // used to default to 404, which meant those three delete
+            // endpoints returned HTTP 404 "Not Found" on a *successful*
+            // delete — confirmed by a failing regression test whose message
+            // read "... deleted successfully" while its status was 404.
+            $status = 200;
             $output = null;
         } elseif ($data === null && is_numeric($status)) {
             $output = null;

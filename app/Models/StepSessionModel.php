@@ -26,6 +26,8 @@ class StepSessionModel extends Model
         'duration_seconds',
         'calories',
         'started_at',
+        'tracking_date',
+        'source',
     ];
 
     // Dates
@@ -41,6 +43,7 @@ class StepSessionModel extends Model
         'duration_seconds' => 'required|integer',
         'calories'         => 'permit_empty|numeric',
         'started_at'       => 'required',
+        'source'           => 'permit_empty|in_list[manual,auto,live]',
     ];
 
     /**
@@ -51,5 +54,33 @@ class StepSessionModel extends Model
         return $this->where('user_id', $userId)
                     ->orderBy('started_at', 'DESC')
                     ->findAll($limit, $offset);
+    }
+
+    /**
+     * Saved/historical total for one local calendar day: the sum of every
+     * discrete completed session recorded for that date (manual entries via
+     * create(), and live-tracking sessions once finalized). Each
+     * contributing row is additive and written exactly once, so this SUM
+     * cannot double-count the same activity.
+     */
+    public function totalsForDate(int $userId, string $trackingDate): array
+    {
+        $row = $this->selectSum('steps')
+            ->selectSum('distance_km')
+            ->selectSum('duration_seconds')
+            ->selectSum('calories')
+            ->selectCount('id', 'session_count')
+            ->where('user_id', $userId)
+            ->where('tracking_date', $trackingDate)
+            ->get()
+            ->getRowArray();
+
+        return [
+            'steps'            => (int) ($row['steps'] ?? 0),
+            'distance_km'      => round((float) ($row['distance_km'] ?? 0), 3),
+            'duration_seconds' => (int) ($row['duration_seconds'] ?? 0),
+            'calories'         => round((float) ($row['calories'] ?? 0), 2),
+            'session_count'    => (int) ($row['session_count'] ?? 0),
+        ];
     }
 }

@@ -5,7 +5,6 @@ namespace App\Commands;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use App\Models\UserModel;
-use App\Models\WellnessLogModel;
 
 /**
  * Cron Job: Analyze wellness trends and send insights
@@ -34,9 +33,13 @@ class AnalyzeWellnessTrends extends BaseCommand
         if ($specificUserId) {
             $users = [$userModel->find($specificUserId)];
         } else {
-            $users = $userModel->where('deleted_at IS NULL')
-                ->where('status', 'active')
-                ->findAll();
+            // Phase 6 fix: the users table has no `status` column (only
+            // role/email_verified_at/deleted_at exist — see UserModel's
+            // migration), so this previously filtered every real run down
+            // to zero rows via a DB error. There's no "active" vs
+            // "inactive" concept for users today, so this now simply
+            // analyzes every non-deleted user.
+            $users = $userModel->where('deleted_at IS NULL')->findAll();
         }
 
         $analyzed = 0;
@@ -114,9 +117,11 @@ class AnalyzeWellnessTrends extends BaseCommand
         }
 
         // Analyze exercise sessions from exercise_logs
+        // Phase 6 fix: exercise_logs has no `logged_at` column; the actual
+        // timestamp column is `performed_at` (see ExerciseLogModel).
         $exerciseLogs = $db->table('exercise_logs')
             ->where('user_id', $userId)
-            ->where('logged_at >=', $startDate . ' 00:00:00')
+            ->where('performed_at >=', $startDate . ' 00:00:00')
             ->get()
             ->getResultArray();
 
@@ -180,11 +185,15 @@ class AnalyzeWellnessTrends extends BaseCommand
             ]);
         }
 
-        // Send summary notification
+        // Send summary notification. created_by is a NOT NULL foreign key
+        // to users.id with no "system" account to attribute automated
+        // notifications to (Phase 6 fix: this previously used 0, which
+        // violated the FK on every run); the recipient is used instead,
+        // matching how this app has no separate system-actor concept.
         $notificationService = new \App\Libraries\NotificationService();
         $notificationService->createNotification([
             'user_ids'   => [$userId],
-            'created_by' => 0,
+            'created_by' => $userId,
             'message'    => '📊 Your weekly wellness insights are ready! Check your dashboard.',
             'type'       => 'wellness_insight',
             'link'       => '/insights'
